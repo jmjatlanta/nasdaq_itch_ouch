@@ -14,6 +14,7 @@ FetchContent_MakeAvailable(googletest)
 add_executable( nasdaq_tests
     itch.cpp
     ouch.cpp
+    no_alloc.cpp
 )
 
 target_link_libraries(nasdaq_tests

@@ -1,7 +1,8 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
-#include <string>
+#include <string_view>
+#include "byte_order.h"
 
 namespace itch
 {
@@ -18,17 +19,7 @@ struct message_record {
     field_type type;
 };
 
-template <typename T>
-constexpr T swap_endian_bytes(T value) noexcept {
-    static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool>,
-                  "byteswap can only be used with integral types (excluding bool)");
-
-    T result = 0;
-    for (size_t i = 0; i < sizeof(T); ++i) {
-        result |= ((value >> (i * 8)) & 0xFF) << ((sizeof(T) - 1 - i) * 8);
-    }
-    return result;
-}
+using nasdaq::swap_endian_bytes;
 
 template<unsigned int SIZE>
 struct message {
@@ -46,56 +37,22 @@ struct message {
     const uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
     void set_raw_byte(uint8_t pos, uint8_t in) { record[pos] = in; }
     int64_t get_int(const message_record& mr) const {
-        int64_t retVal = 0;
-        // how many bytes to grab
-        switch(mr.length)
-        {
-            case 2:
-                retVal = (int64_t)swap_endian_bytes<uint16_t>(*(uint16_t*)&record[mr.offset]);
-                break;
-            case 4:
-                retVal = (int64_t)swap_endian_bytes<uint32_t>(*(uint32_t*)&record[mr.offset]);
-                break;
-            case 8:
-                retVal = (int64_t)swap_endian_bytes<uint64_t>(*(uint64_t*)&record[mr.offset]);
-                break;
-            default:
-                break;
-        }
-        return retVal;
+        return static_cast<int64_t>(nasdaq::read_big_endian(&record[mr.offset], mr.length));
     }
     void set_int(const message_record& mr, int64_t in)
     {
-        int64_t tmp = in;
-        switch(mr.length)
-        {
-            case 1:
-                break;
-            case 2:
-                tmp = swap_endian_bytes<uint16_t>(in);
-                break;
-            case 4:
-                tmp = swap_endian_bytes<uint32_t>(in);
-                break;
-            case 8:
-                tmp = swap_endian_bytes<uint64_t>(in);
-                break;
-            default:
-                break;
-        }
-        memcpy(&record[mr.offset], &tmp, mr.length);
+        nasdaq::write_big_endian(&record[mr.offset], mr.length, static_cast<uint64_t>(in));
     }
-    void set_string(const message_record& mr, const std::string& in)
+    void set_string(const message_record& mr, std::string_view in)
     {
-        strncpy((char*)&record[mr.offset], in.c_str(), mr.length);
+        nasdaq::write_text(&record[mr.offset], mr.length, in);
     }
-    const std::string get_string(const message_record& mr) const
+    /***
+     * The field's text without its padding spaces. Points into this message, so do not keep it longer than the message.
+     */
+    std::string_view get_string(const message_record& mr) const
     {
-        // get the section of the record we want
-        char buf[mr.length+1];
-        memset(buf, 0, mr.length+1);
-        strncpy(buf, (char*)&record[mr.offset], mr.length);
-        return buf;
+        return nasdaq::read_text(&record[mr.offset], mr.length);
     }
     const uint8_t* get_record() const { return record; }
     protected:
@@ -127,7 +84,7 @@ struct system_event : public message<SYSTEM_EVENT_LEN> {
         set_int(STOCK_LOCATE, stock_locate);
         set_int(TRACKING_NUMBER, tracking_number);
         set_int(TIMESTAMP, timestamp);
-        set_string(EVENT_CODE, std::to_string(event_code));
+        set_string(EVENT_CODE, std::string_view(&event_code, 1));
     }
 };
 
@@ -206,10 +163,10 @@ struct stock_directory : public message<STOCK_DIRECTORY_LEN> {
     
     stock_directory() : message('R') {}
     stock_directory(const uint8_t* in) : message(in) {}
-    stock_directory(uint16_t stock_locate, uint16_t tracking_number, uint64_t timestamp, const std::string& stock,
+    stock_directory(uint16_t stock_locate, uint16_t tracking_number, uint64_t timestamp, std::string_view stock,
             char market_category,
             char financial_status_indicator, uint32_t round_lot_size, char round_lots_only, char issue_classification,
-            const std::string& issue_sub_type, char authenticity, char short_sale_threshold_indicator, char ipo_flag,
+            std::string_view issue_sub_type, char authenticity, char short_sale_threshold_indicator, char ipo_flag,
             char luldreference_price_tier, char etp_flag, uint32_t etp_leverage_factor, char inverse_indicator)
             : stock_directory()
     {
@@ -217,19 +174,19 @@ struct stock_directory : public message<STOCK_DIRECTORY_LEN> {
         set_int(TRACKING_NUMBER, tracking_number);
         set_int(TIMESTAMP, timestamp);
         set_string(STOCK, stock);
-        set_string(MARKET_CATEGORY, std::to_string(market_category)); // important
-        set_string(FINANCIAL_STATUS_INDICATOR, std::to_string(financial_status_indicator)); // important
+        set_string(MARKET_CATEGORY, std::string_view(&market_category, 1)); // important
+        set_string(FINANCIAL_STATUS_INDICATOR, std::string_view(&financial_status_indicator, 1)); // important
         set_int(ROUND_LOT_SIZE, round_lot_size);
-        set_string(ROUND_LOTS_ONLY, std::to_string(round_lots_only));
-        set_string(ISSUE_CLASSIFICATION, std::to_string(issue_classification));
+        set_string(ROUND_LOTS_ONLY, std::string_view(&round_lots_only, 1));
+        set_string(ISSUE_CLASSIFICATION, std::string_view(&issue_classification, 1));
         set_string(ISSUE_SUB_TYPE, issue_sub_type);
-        set_string(AUTHENTICITY, std::to_string(authenticity));
-        set_string(SHORT_SALE_THRESHOLD_INDICATOR, std::to_string(short_sale_threshold_indicator));
-        set_string(IPO_FLAG, std::to_string(ipo_flag));
-        set_string(LULDREFERENCE_PRICE_TIER, std::to_string(luldreference_price_tier));
-        set_string(ETP_FLAG, std::to_string(etp_flag));
+        set_string(AUTHENTICITY, std::string_view(&authenticity, 1));
+        set_string(SHORT_SALE_THRESHOLD_INDICATOR, std::string_view(&short_sale_threshold_indicator, 1));
+        set_string(IPO_FLAG, std::string_view(&ipo_flag, 1));
+        set_string(LULDREFERENCE_PRICE_TIER, std::string_view(&luldreference_price_tier, 1));
+        set_string(ETP_FLAG, std::string_view(&etp_flag, 1));
         set_int(ETP_LEVERAGE_FACTOR, etp_leverage_factor);
-        set_string(INVERSE_INDICATOR, std::to_string(inverse_indicator));
+        set_string(INVERSE_INDICATOR, std::string_view(&inverse_indicator, 1));
     }
 };
 
@@ -252,15 +209,15 @@ struct stock_trading_action : public message<STOCK_TRADING_ACTION_LEN> {
 
     stock_trading_action() : message('H') {}
     stock_trading_action(const uint8_t* in) : message(in) {}
-    stock_trading_action(uint16_t stock_locate, uint16_t tracking_number, uint64_t timestamp, const std::string& stock,
-            char trading_state, char reserved, const std::string& reason) : stock_trading_action()
+    stock_trading_action(uint16_t stock_locate, uint16_t tracking_number, uint64_t timestamp, std::string_view stock,
+            char trading_state, char reserved, std::string_view reason) : stock_trading_action()
     {
         set_int(STOCK_LOCATE, stock_locate);
         set_int(TRACKING_NUMBER, tracking_number);
         set_int(TIMESTAMP, timestamp);
         set_string(STOCK, stock);
-        set_string(TRADING_STATE, std::to_string(trading_state));
-        set_string(RESERVED, std::to_string(reserved));
+        set_string(TRADING_STATE, std::string_view(&trading_state, 1));
+        set_string(RESERVED, std::string_view(&reserved, 1));
         set_string(REASON, reason);
     }
 };
@@ -423,7 +380,7 @@ struct add_order_with_mpid : public message<ADD_ORDER_WITH_MPID_LEN> {
     add_order_with_mpid() : message('F') {}
     add_order_with_mpid(const uint8_t* in) : message(in) {}
     uint64_t order_reference_number() const { return get_int(ORDER_REFERENCE_NUMBER); };
-    std::string attribution() const { return get_string(ATTRIBUTION); }
+    std::string_view attribution() const { return get_string(ATTRIBUTION); }
 };
 
 const static int8_t ORDER_EXECUTED_LEN = 31;

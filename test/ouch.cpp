@@ -40,3 +40,143 @@ TEST(ouch, test1)
     EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::MIN_QTY), 100);
 }
 
+
+TEST(ouch, appendageCapacity)
+{
+    // every tag once, each with a length byte and a tag byte
+    EXPECT_EQ(ouch::MAX_APPENDAGE_LEN, 89u);
+}
+
+TEST(ouch, tagsOfDifferentLengths)
+{
+    // looking up a later tag must use that tag's own length, not the first tag's
+    ouch::enter_order msg;
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD"));                  // 4 bytes
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::SECONDARY_ORD_REF_NUM, 0x0102030405060708)); // 8 bytes
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::CUSTOMER_TYPE, "R"));            // 1 byte
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::MIN_QTY, 250));                  // 4 bytes
+    EXPECT_EQ(msg.get_int(msg.APPENDAGE_LENGTH), (4 + 2) + (8 + 2) + (1 + 2) + (4 + 2));
+
+    EXPECT_EQ(msg.get_tag_value_string(ouch::tag_record::tag_name::FIRM), "ABCD");
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::SECONDARY_ORD_REF_NUM), 0x0102030405060708);
+    EXPECT_EQ(msg.get_tag_value_string(ouch::tag_record::tag_name::CUSTOMER_TYPE), "R");
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::MIN_QTY), 250);
+    // not present
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::MAX_FLOOR), 0);
+    EXPECT_EQ(msg.get_tag_value_string(ouch::tag_record::tag_name::ROUTE), "");
+}
+
+TEST(ouch, rejectedTags)
+{
+    ouch::enter_order msg;
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD"));
+    // a tag may only appear once
+    EXPECT_FALSE(msg.add_tag_value(ouch::tag_record::tag_name::FIRM, "WXYZ"));
+    // unused tag numbers
+    EXPECT_FALSE(msg.add_tag_value(ouch::tag_record::tag_name::UNUSED0, 1));
+    EXPECT_FALSE(msg.add_tag_value(ouch::tag_record::tag_name::UNUSED8, 1));
+    EXPECT_EQ(msg.get_int(msg.APPENDAGE_LENGTH), 6);
+    EXPECT_EQ(msg.get_tag_value_string(ouch::tag_record::tag_name::FIRM), "ABCD");
+
+    // messages without an appendage take no tags
+    ouch::order_canceled canceled;
+    EXPECT_FALSE(canceled.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD"));
+    EXPECT_EQ(canceled.get_tag_values(), nullptr);
+}
+
+TEST(ouch, everyTagFits)
+{
+    ouch::enter_order msg;
+    for (uint8_t i = 0; i < std::size(ouch::tag_records); ++i)
+    {
+        auto tn = static_cast<ouch::tag_record::tag_name>(i);
+        bool added = msg.add_tag_value(tn, i);
+        EXPECT_EQ(added, ouch::tag_records[i].length > 0) << "tag " << int(i);
+    }
+    EXPECT_EQ(msg.get_int(msg.APPENDAGE_LENGTH), ouch::MAX_APPENDAGE_LEN);
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::BBO_WEIGHT_INDICATOR), 18);
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::EXPIRE_TIME), 15);
+}
+
+TEST(ouch, copyKeepsTags)
+{
+    // used to free the tag memory twice
+    ouch::enter_order original;
+    original.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD");
+    {
+        ouch::enter_order copy(original);
+        EXPECT_EQ(copy.get_tag_value_string(ouch::tag_record::tag_name::FIRM), "ABCD");
+        copy.add_tag_value(ouch::tag_record::tag_name::MIN_QTY, 5);
+    }
+    // the copy is independent of the original
+    EXPECT_EQ(original.get_tag_value_string(ouch::tag_record::tag_name::FIRM), "ABCD");
+    EXPECT_EQ(original.get_tag_value_int(ouch::tag_record::tag_name::MIN_QTY), 0);
+}
+
+TEST(ouch, setTagValuesFromWire)
+{
+    // an incoming message: fixed part, then the appendage
+    ouch::enter_order sent;
+    sent.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD");
+    sent.add_tag_value(ouch::tag_record::tag_name::MIN_QTY, 100);
+
+    ouch::enter_order received(sent.get_record());
+    EXPECT_TRUE(received.set_tag_values(sent.get_tag_values()));
+    EXPECT_EQ(received.get_tag_value_string(ouch::tag_record::tag_name::FIRM), "ABCD");
+    EXPECT_EQ(received.get_tag_value_int(ouch::tag_record::tag_name::MIN_QTY), 100);
+
+    // an appendage longer than any valid one is refused
+    char wire[ouch::ENTER_ORDER_FIXED_LEN];
+    memcpy(wire, sent.get_record(), sizeof(wire));
+    ouch::enter_order oversized(wire);
+    oversized.set_int(oversized.APPENDAGE_LENGTH, ouch::MAX_APPENDAGE_LEN + 1);
+    char big[ouch::MAX_APPENDAGE_LEN + 1] = {};
+    EXPECT_FALSE(oversized.set_tag_values(big));
+}
+
+TEST(ouch, oneByteIntegers)
+{
+    // used to return the field's memory address instead of its value
+    ouch::order_canceled msg;
+    msg.set_int(msg.REASON, 7);
+    EXPECT_EQ(msg.get_raw_byte(msg.REASON.offset), 7);
+    EXPECT_EQ(msg.get_int(msg.REASON), 7);
+    EXPECT_EQ(msg.get_int(msg.QUANTITY), 0);
+}
+
+TEST(ouch, signedTags)
+{
+    // PEG_OFFSET and DISCRETION_PEG_OFFSET are signed 4 byte values
+    ouch::enter_order msg;
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::PEG_OFFSET, -25));
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::DISCRETION_PEG_OFFSET, 300));
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::MAX_FLOOR, 0xFFFFFFFF)); // unsigned 4 bytes
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::PEG_OFFSET), -25);
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::DISCRETION_PEG_OFFSET), 300);
+    EXPECT_EQ(msg.get_tag_value_int(ouch::tag_record::tag_name::MAX_FLOOR), 0xFFFFFFFF);
+    // two's complement on the wire: length, tag, then 0xFFFFFFE7
+    const char* tags = msg.get_tag_values();
+    const unsigned char expected[] = { 0x05, 0x07, 0xFF, 0xFF, 0xFF, 0xE7 };
+    for (int i = 0; i < 6; ++i)
+        EXPECT_EQ(static_cast<unsigned char>(tags[i]), expected[i]) << "byte " << i;
+
+    // the limits of a signed 4 byte value
+    ouch::enter_order limits;
+    limits.add_tag_value(ouch::tag_record::tag_name::PEG_OFFSET, INT32_MIN);
+    limits.add_tag_value(ouch::tag_record::tag_name::DISCRETION_PEG_OFFSET, INT32_MAX);
+    EXPECT_EQ(limits.get_tag_value_int(ouch::tag_record::tag_name::PEG_OFFSET), INT32_MIN);
+    EXPECT_EQ(limits.get_tag_value_int(ouch::tag_record::tag_name::DISCRETION_PEG_OFFSET), INT32_MAX);
+}
+
+TEST(ouch, textTagsArePaddedWithSpaces)
+{
+    ouch::enter_order msg;
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::ROUTE, "AB")); // 4 bytes
+    const char* tags = msg.get_tag_values();
+    EXPECT_EQ(std::string_view(tags + 2, 4), "AB  ");
+    EXPECT_EQ(msg.get_tag_value_string(ouch::tag_record::tag_name::ROUTE), "AB");
+
+    msg.set_string(msg.SYMBOL, "AAPL");
+    EXPECT_EQ(std::string_view(msg.get_record() + msg.SYMBOL.offset, 8), "AAPL    ");
+    EXPECT_EQ(msg.get_string(msg.SYMBOL), "AAPL");
+}

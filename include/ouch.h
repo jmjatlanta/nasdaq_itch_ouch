@@ -1,29 +1,16 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <climits>
-#include <string>
-#include <memory>
-#include <vector>
+#include <iterator>
+#include <string_view>
+#include <type_traits>
+#include "byte_order.h"
 
 namespace ouch
 {
 
-template <typename T>
-T swap_endian_bytes(T in)
-{
-    static_assert(CHAR_BIT == 8, "CHAR_BIT != 8");
-    union
-    {
-        T u;
-        unsigned char u8[sizeof(T)];
-    } source, dest;
-    source.u = in;
-
-    for(size_t k = 0; k < sizeof(T); k++)
-        dest.u8[k] = source.u8[sizeof(T) - k - 1];
-    return dest.u;
-}
+using nasdaq::swap_endian_bytes;
 
 struct message_record {
     enum class field_type {
@@ -82,7 +69,7 @@ constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
     return static_cast<typename std::underlying_type<E>::type>(e);
 }
 
-static tag_record tag_records[] = {
+inline constexpr tag_record tag_records[] = {
     {0, message_record::field_type::ALPHA}, // unused0
     {8, message_record::field_type::INTEGER},
     {4, message_record::field_type::ALPHA},
@@ -104,6 +91,19 @@ static tag_record tag_records[] = {
     {1, message_record::field_type::ALPHA},
 };
 
+/***
+ * The most appendage (optional tag) bytes a message can carry: every tag once.
+ * Each tag takes its value's length plus 2 bytes (a length byte and the tag byte).
+ */
+constexpr size_t max_appendage_length() {
+    size_t total = 0;
+    for (const tag_record& tr : tag_records)
+        if (tr.length > 0)
+            total += tr.length + 2;
+    return total;
+}
+inline constexpr size_t MAX_APPENDAGE_LEN = max_appendage_length();
+
 template<unsigned int SIZE>
 struct message {
     const char message_type = ' ';
@@ -119,169 +119,148 @@ struct message {
     {
         memcpy(record, in, SIZE);
     }
-    ~message() {
-        if (tag_values != nullptr)
-            free(tag_values);
-    }
-    void set_tag_values(char* in) {
-        if (variable_field_record != nullptr)
-        {
-            uint64_t sz = get_int(*variable_field_record); tag_values = (char*)malloc(sz); memcpy(tag_values, in, sz);
-        }
+    /***
+     * Copy in the appendage (optional tags) that follow the fixed part of the message.
+     * Its length is taken from the message's appendage length field.
+     * @returns false, copying nothing, if the message has no appendage or it is longer than MAX_APPENDAGE_LEN
+     */
+    bool set_tag_values(const char* in) {
+        if (variable_field_record == nullptr)
+            return false;
+        uint64_t sz = get_int(*variable_field_record);
+        if (sz > MAX_APPENDAGE_LEN)
+            return false;
+        memcpy(tag_values, in, sz);
+        return true;
     }
     const uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
     void set_raw_byte(uint8_t pos, uint8_t in) { record[pos] = in; }
-    int64_t get_int(const message_record& mr) {
-        // how many bytes to grab
-        switch(mr.length)
-        {
-            case 1:
-                return (int64_t)&record[mr.offset];
-            case 2:
-                return (int64_t)swap_endian_bytes<uint16_t>(*(uint16_t*)&record[mr.offset]);
-            case 4:
-                return (int64_t)swap_endian_bytes<uint32_t>(*(uint32_t*)&record[mr.offset]);
-            case 8:
-                return (int64_t)swap_endian_bytes<uint64_t>(*(uint64_t*)&record[mr.offset]);
-            default:
-                break;
-        }
-        return 0;
+    int64_t get_int(const message_record& mr) const {
+        if (mr.type == message_record::field_type::SIGNED)
+            return nasdaq::read_big_endian_signed(&record[mr.offset], mr.length);
+        return static_cast<int64_t>(nasdaq::read_big_endian(&record[mr.offset], mr.length));
     }
     void set_int(const message_record& mr, int64_t in)
     {
-        int64_t tmp = 0;
-        switch(mr.length)
-        {
-            case 1:
-                break;
-            case 2:
-                tmp = swap_endian_bytes<uint16_t>(in);
-                break;
-            case 4:
-                tmp = swap_endian_bytes<uint32_t>(in);
-                break;
-            case 8:
-                tmp = swap_endian_bytes<uint64_t>(in);
-                break;
-            default:
-                break;
-        }
-        memcpy(&record[mr.offset], &tmp, mr.length);
+        nasdaq::write_big_endian(&record[mr.offset], mr.length, static_cast<uint64_t>(in));
     }
-    void set_string(const message_record& mr, const std::string& in)
+    void set_string(const message_record& mr, std::string_view in)
     {
-        strncpy(&record[mr.offset], in.c_str(), mr.length);
+        nasdaq::write_text(&record[mr.offset], mr.length, in);
     }
-    const std::string get_string(const message_record& mr)
+    /***
+     * The field's text without its padding spaces. Points into this message, so do not keep it longer than the message.
+     */
+    std::string_view get_string(const message_record& mr) const
     {
-        // get the section of the record we want
-        char buf[mr.length+1];
-        memset(buf, 0, mr.length+1);
-        strncpy(buf, &record[mr.offset], mr.length);
-        return buf;
+        return nasdaq::read_text(&record[mr.offset], mr.length);
     }
     const char* get_record() const { return record; }
-    const char* get_tag_values() const { return tag_values; }
-    void add_tag_value(const tag_record::tag_name& tn, int64_t in) {
-        size_t orig_sz = get_int(*variable_field_record);
-        int8_t length = tag_records[to_underlying(tn)].length;
-        size_t sz = orig_sz + 2 + length;
-        if (tag_values == nullptr)
-            tag_values = (char*) malloc(sz);
-        else
-            tag_values = (char*) realloc(tag_values, sz);
-        // copy in the values
-        tag_values[orig_sz] = length + 1; // add 1 for OptionTag
-        tag_values[orig_sz + 1] = to_underlying(tn);
-        uint64_t tmp = in;
-        switch(length)
-        {
-            case 1:
-                break;
-            case 2:
-                tmp = swap_endian_bytes<uint16_t>(in);
-                break;
-            case 4:
-                tmp = swap_endian_bytes<uint32_t>(in);
-                break;
-            case 8:
-                tmp = swap_endian_bytes<uint64_t>(in);
-                break;
-            default:
-                break;
-        }
-        memcpy(&tag_values[orig_sz + 2], &tmp, length);
-        // adjust the reported length of the appendages
-        set_int(*variable_field_record, sz);
+    /***
+     * @returns the appendage bytes, or nullptr if there are none
+     */
+    const char* get_tag_values() const { return appendage_length() > 0 ? tag_values : nullptr; }
+    /***
+     * Add a numeric optional tag.
+     * @returns false, changing nothing, if the tag is already present, unused, or the message has no appendage
+     */
+    bool add_tag_value(const tag_record::tag_name& tn, int64_t in) {
+        char* dest = append_tag(tn);
+        if (dest == nullptr)
+            return false;
+        nasdaq::write_big_endian(dest, tag_records[to_underlying(tn)].length, static_cast<uint64_t>(in));
+        return true;
     }
-    void add_tag_value(const tag_record::tag_name& tn, const std::string& in) {
-        size_t orig_sz = get_int(*variable_field_record);
-        int8_t length = tag_records[to_underlying(tn)].length;
-        size_t sz = orig_sz + 2 + length;
-        tag_values = (char*) realloc(tag_values, sz);
-        // copy in the values
-        tag_values[orig_sz] = length + 1; // add 1 for OptionTag
-        tag_values[orig_sz + 1] = to_underlying(tn);
-        memcpy(&tag_values[orig_sz + 2], in.c_str(), length);
-        // adjust the reported length of the appendages
-        set_int(*variable_field_record, sz);
+    /***
+     * Add a text optional tag. Text longer than the tag is cut off; shorter text is padded with spaces.
+     * @returns false, changing nothing, if the tag is already present, unused, or the message has no appendage
+     */
+    bool add_tag_value(const tag_record::tag_name& tn, std::string_view in) {
+        char* dest = append_tag(tn);
+        if (dest == nullptr)
+            return false;
+        nasdaq::write_text(dest, tag_records[to_underlying(tn)].length, in);
+        return true;
     }
-    std::string get_tag_value_string(const tag_record::tag_name& tn)
+    /***
+     * The tag's text, or an empty view if the tag is not present.
+     * Points into this message, so do not keep it longer than the message.
+     */
+    std::string_view get_tag_value_string(const tag_record::tag_name& tn) const
     {
-        // loop through to find correct tag
-        uint64_t pos = 0;
-        while(pos < get_int(*variable_field_record))
-        {
-            if ( (uint8_t)tag_values[pos+1] == to_underlying(tn))
-            {
-                // cut out the part we want
-                uint8_t data_len = tag_values[0] - 1;
-                char buf[ data_len + 1];
-                memset(buf, 0, data_len + 1);
-                strncpy(buf, &tag_values[pos+2], data_len);
-                return buf;
-            }
-            else
-            {
-                pos += ((uint8_t)tag_values[pos]) + 1;
-            }
-        }
-        return "";
+        const char* tag = find_tag(tn);
+        if (tag == nullptr)
+            return {};
+        return nasdaq::read_text(tag + 2, static_cast<uint8_t>(tag[0]) - 1);
     }
-    int64_t get_tag_value_int(const tag_record::tag_name& tn)
+    /***
+     * The tag's value, or 0 if the tag is not present. Signed tags, such as PEG_OFFSET, may be negative.
+     */
+    int64_t get_tag_value_int(const tag_record::tag_name& tn) const
     {
-        // loop through to find correct tag
-        uint64_t pos = 0;
-        while(pos < get_int(*variable_field_record))
-        {
-            if ( (uint8_t)tag_values[pos+1] == to_underlying(tn))
-            {
-                switch(tag_values[0]-1)
-                {
-                    case 1:
-                        return (int64_t)&tag_values[pos+2];
-                    case 2:
-                        return (int64_t)swap_endian_bytes<uint16_t>(*(uint16_t*)&tag_values[pos+2]);
-                    case 4:
-                        return (int64_t)swap_endian_bytes<uint32_t>(*(uint32_t*)&tag_values[pos+2]);
-                    case 8:
-                        return (int64_t)swap_endian_bytes<uint64_t>(*(uint64_t*)&tag_values[pos+2]);
-                    default:
-                        break;
-                }
-                return 0;
-            }
-            else
-            {
-                pos += ((uint8_t)tag_values[pos]) + 1;
-            }
-        }
-        return 0;
+        const char* tag = find_tag(tn);
+        if (tag == nullptr)
+            return 0;
+        size_t len = static_cast<uint8_t>(tag[0]) - 1;
+        if (tag_records[to_underlying(tn)].type == message_record::field_type::SIGNED)
+            return nasdaq::read_big_endian_signed(tag + 2, len);
+        return static_cast<int64_t>(nasdaq::read_big_endian(tag + 2, len));
     }
     protected:
     char record[SIZE];
-    char* tag_values = nullptr;
+    char tag_values[MAX_APPENDAGE_LEN] = {};
+
+    private:
+    /***
+     * @returns how many appendage bytes are in use, never more than the buffer holds
+     */
+    size_t appendage_length() const {
+        if (variable_field_record == nullptr)
+            return 0;
+        uint64_t sz = get_int(*variable_field_record);
+        return sz < MAX_APPENDAGE_LEN ? sz : MAX_APPENDAGE_LEN;
+    }
+    /***
+     * Find a tag in the appendage.
+     * Each tag is: a length byte (the value's length + 1), the tag byte, then the value.
+     * @returns a pointer to the tag's length byte, or nullptr if not found
+     */
+    const char* find_tag(const tag_record::tag_name& tn) const {
+        size_t total = appendage_length();
+        size_t pos = 0;
+        while (pos + 1 < total)
+        {
+            uint8_t len = static_cast<uint8_t>(tag_values[pos]);
+            if (len == 0 || pos + 1 + len > total)
+                return nullptr; // malformed appendage
+            if (static_cast<uint8_t>(tag_values[pos + 1]) == to_underlying(tn))
+                return &tag_values[pos];
+            pos += 1 + len;
+        }
+        return nullptr;
+    }
+    /***
+     * Append the length and tag bytes of a new tag and update the appendage length field.
+     * @returns where to write the tag's value, or nullptr if the tag cannot be added
+     */
+    char* append_tag(const tag_record::tag_name& tn) {
+        if (variable_field_record == nullptr)
+            return nullptr;
+        size_t index = to_underlying(tn);
+        if (index >= std::size(tag_records) || tag_records[index].length == 0)
+            return nullptr;
+        if (find_tag(tn) != nullptr)
+            return nullptr;
+        size_t length = tag_records[index].length;
+        size_t orig_sz = appendage_length();
+        size_t sz = orig_sz + 2 + length;
+        if (sz > MAX_APPENDAGE_LEN)
+            return nullptr;
+        tag_values[orig_sz] = static_cast<char>(length + 1); // add 1 for OptionTag
+        tag_values[orig_sz + 1] = static_cast<char>(index);
+        set_int(*variable_field_record, sz);
+        return &tag_values[orig_sz + 2];
+    }
 };
 
 /*****

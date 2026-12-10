@@ -3,6 +3,7 @@
 #include <sstream>
 #include <fstream>
 #include <filesystem>
+#include <vector>
 
 TEST(itch, swap)
 {
@@ -40,13 +41,16 @@ TEST(itch, construct)
     msg.set_int(msg.TIMESTAMP, 6);
     msg.set_string(msg.EVENT_CODE, "O");
     const uint8_t* record = msg.get_record();
-    const uint8_t arr[] = { 'S', 0x00, 0x01, 0x00, 0x02, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 'O'};
+    // all integers are big-endian, including the 6 byte timestamp
+    const uint8_t arr[] = { 'S', 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 'O'};
     EXPECT_EQ(arr[0], record[0]);
     EXPECT_EQ(arr[1], record[1]);
     EXPECT_EQ(arr[2], record[2]);
     for(int i = 0; i < 12; ++i)
         EXPECT_EQ(arr[i], record[i]);
     EXPECT_EQ(msg.get_int(msg.STOCK_LOCATE), 1);
+    EXPECT_EQ(msg.get_int(msg.TRACKING_NUMBER), 2);
+    EXPECT_EQ(msg.get_int(msg.TIMESTAMP), 6);
     EXPECT_EQ(msg.get_string(msg.EVENT_CODE), "O");
     EXPECT_EQ(msg.get_raw_byte(1), 0x00);
     EXPECT_EQ(msg.get_raw_byte(2), 0x01);
@@ -73,6 +77,85 @@ TEST(itch, largeNumbers)
     const uint8_t* record = msg.get_record();
     int32_t price2 = msg.get_int(itch::add_order::PRICE);
     EXPECT_EQ(price1, price2);
+}
+
+TEST(itch, sixByteTimestamp)
+{
+    // timestamps are nanoseconds since midnight in 6 bytes, big-endian
+    itch::system_event msg;
+    const int64_t nanos = 0x0102030405A6; // about 18.5 hours after midnight
+    msg.set_int(msg.TIMESTAMP, nanos);
+    const uint8_t expected[] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0xA6 };
+    for (int i = 0; i < 6; ++i)
+        EXPECT_EQ(msg.get_raw_byte(5 + i), expected[i]) << "timestamp byte " << i;
+    EXPECT_EQ(msg.get_int(msg.TIMESTAMP), nanos);
+    // neighbouring fields are untouched
+    EXPECT_EQ(msg.get_int(msg.TRACKING_NUMBER), 0);
+    EXPECT_EQ(msg.get_raw_byte(11), 0);
+
+    // the largest 6 byte value
+    msg.set_int(msg.TIMESTAMP, 0xFFFFFFFFFFFF);
+    EXPECT_EQ(msg.get_int(msg.TIMESTAMP), 0xFFFFFFFFFFFF);
+}
+
+TEST(itch, parseBigEndianRecord)
+{
+    const uint8_t arr[] = { 'S', 0x12, 0x34, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 'Q'};
+    itch::system_event msg(arr);
+    EXPECT_EQ(msg.get_int(msg.STOCK_LOCATE), 0x1234);
+    EXPECT_EQ(msg.get_int(msg.TRACKING_NUMBER), 7);
+    EXPECT_EQ(msg.get_int(msg.TIMESTAMP), 256);
+    EXPECT_EQ(msg.get_string(msg.EVENT_CODE), "Q");
+}
+
+TEST(itch, characterFieldsHoldTheCharacter)
+{
+    // single character constructor arguments are stored as the character, not its decimal value
+    itch::system_event evt(1, 2, 3, 'O');
+    EXPECT_EQ(evt.get_string(evt.EVENT_CODE), "O");
+
+    itch::stock_directory dir(1, 2, 3, "AAPL", 'Q', 'N', 100, 'N', 'C', "Z", 'P', 'N', 'N', '1', 'N', 0, 'N');
+    EXPECT_EQ(dir.get_string(dir.STOCK), "AAPL");
+    EXPECT_EQ(dir.get_string(dir.MARKET_CATEGORY), "Q");
+    EXPECT_EQ(dir.get_string(dir.ISSUE_SUB_TYPE), "Z");
+    EXPECT_EQ(dir.get_string(dir.INVERSE_INDICATOR), "N");
+    EXPECT_EQ(dir.get_int(dir.TIMESTAMP), 3);
+
+    itch::stock_trading_action action(1, 2, 3, "MSFT", 'H', ' ', "LUDP");
+    EXPECT_EQ(action.get_string(action.TRADING_STATE), "H");
+    EXPECT_EQ(action.get_string(action.REASON), "LUDP");
+}
+
+TEST(itch, stringFields)
+{
+    itch::stock_directory msg;
+    // a field filled to its full width has no NUL, and is still read correctly
+    msg.set_string(msg.STOCK, "ABCDEFGH");
+    EXPECT_EQ(msg.get_string(msg.STOCK), "ABCDEFGH");
+    // too long: cut off at the field width, without touching the next field
+    msg.set_string(msg.MARKET_CATEGORY, "Q");
+    msg.set_string(msg.STOCK, "TOOLONGNAME");
+    EXPECT_EQ(msg.get_string(msg.STOCK), "TOOLONGN");
+    EXPECT_EQ(msg.get_string(msg.MARKET_CATEGORY), "Q");
+    // shorter: left-justified and padded on the right with spaces, as the spec requires
+    msg.set_string(msg.STOCK, "AB");
+    EXPECT_EQ(msg.get_string(msg.STOCK), "AB");
+    for (int i = 2; i < 8; ++i)
+        EXPECT_EQ(msg.get_raw_byte(msg.STOCK.offset + i), ' ');
+    // padding is dropped when reading, as NASDAQ sends it
+    const uint8_t* rec = msg.get_record();
+    std::vector<uint8_t> wire(rec, rec + msg.get_size());
+    memcpy(&wire[msg.STOCK.offset], "IBM     ", 8);
+    itch::stock_directory received(wire.data());
+    EXPECT_EQ(received.get_string(received.STOCK), "IBM");
+    // older data padded with NULs still reads correctly
+    memcpy(&wire[msg.STOCK.offset], "IBM\0\0\0\0\0", 8);
+    itch::stock_directory nul_padded(wire.data());
+    EXPECT_EQ(nul_padded.get_string(nul_padded.STOCK), "IBM");
+    // an all-space field reads as empty
+    msg.set_string(msg.STOCK, "");
+    EXPECT_EQ(msg.get_string(msg.STOCK), "");
+    EXPECT_EQ(msg.get_raw_byte(msg.STOCK.offset), ' ');
 }
 
 TEST(itch, parseFile)
