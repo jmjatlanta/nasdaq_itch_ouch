@@ -4,8 +4,6 @@ set(CMAKE_CXX_STANDARD 17)
 
 project ( nasdaq_tests )
 
-find_package(Boost REQUIRED)
-
 include(FetchContent)
 FetchContent_Declare(
     googletest
@@ -13,22 +11,13 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(googletest)
 
-add_executable( nasdaq_tests 
+add_executable( nasdaq_tests
     itch.cpp
     ouch.cpp
-    soupbintcp.cpp
-    soupbinserver.cpp
-    ../src/soup_bin_timer.cpp
-    ../src/soup_bin_connection.cpp
 )
 
-target_include_directories(nasdaq_tests PRIVATE 
-    ../include
-    ${Boost_INCLUDE_DIRS}
-)
-
-target_link_libraries(nasdaq_tests 
+target_link_libraries(nasdaq_tests
+    nasdaq_itch_ouch
     GTest::gtest
     GTest::gtest_main
 )
-

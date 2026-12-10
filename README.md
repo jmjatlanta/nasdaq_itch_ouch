@@ -35,8 +35,13 @@ or if you're the client taking in a feed:
 ## Simple header-only C++ objects for NASDAQ OUCH protocol
 - follows the same format as the ITCH protocol above (see `ouch.h`)
 
-## Also included
-- SoupBinTCP protocol (not header-only, see `soupbintcp.h` and the related `.cpp` files for the implementation)
+## SoupBinTCP
+The SoupBinTCP session layer comes from [soupbincpp](https://github.com/jmjatlanta/soupbincpp),
+included as a git submodule in `external/soupbincpp`. Clone with `--recurse-submodules`, or run
+`git submodule update --init` in an existing clone.
+
+From CMake, link against the `nasdaq_itch_ouch` target to get the ITCH and OUCH headers along with
+`soupbincpp::soupbincpp`.
 
 ### TODO:
 - Test each object for their length
