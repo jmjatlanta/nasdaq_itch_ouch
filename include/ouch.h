@@ -363,8 +363,8 @@ struct order_accepted : public message<ORDER_ACCEPTED_FIXED_LEN> {
     static constexpr message_record INTERMARKET_SWEEP_ELIGIBILITY{45, 1, message_record::field_type::ALPHA};
     static constexpr message_record CROSS_TYPE{46, 1, message_record::field_type::ALPHA};
     static constexpr message_record ORDER_STATE{47, 1, message_record::field_type::ALPHA};
-    static constexpr message_record CI_ORD_ID{24, 14, message_record::field_type::ALPHA};
-    static constexpr message_record APPENDAGE_LENGTH{38, 2, message_record::field_type::INTEGER};
+    static constexpr message_record CI_ORD_ID{48, 14, message_record::field_type::ALPHA};
+    static constexpr message_record APPENDAGE_LENGTH{62, 2, message_record::field_type::INTEGER};
 
     order_accepted() : message('A', &APPENDAGE_LENGTH) { }
     order_accepted(const char* in) : message(in, &APPENDAGE_LENGTH) {}

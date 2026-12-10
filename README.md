@@ -1,49 +1,263 @@
-# Various pieces for NASDAQ ITCH, OUCH, and SoupBinTCP
+# nasdaq_itch_ouch
 
-## Simple header-only C++ objects for NASDAQ ITCH 5.0 protocol
+[![CI](https://github.com/jmjatlanta/nasdaq_itch_ouch/actions/workflows/ci.yml/badge.svg)](https://github.com/jmjatlanta/nasdaq_itch_ouch/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)
 
-Take a peek in the `itch.h` header file for details.
+Header-only C++17 messages for NASDAQ's binary trading protocols:
 
-There is a constructor if you want to create a blank object, and a constructor where you pass in a char pointer
-that contains the record.
+- **ITCH 5.0**, the market data feed: every order added, executed, cancelled or deleted on the exchange.
+- **OUCH 5.0**, order entry: sending orders to the exchange and reading its replies.
 
-There are getters and setters for int and string. Below is a brief example. See `test` directory
-for more examples:
+Each message is a fixed-size object that reads and writes its fields in place. Decoding a message
+never allocates memory, which matters on a feed that carries hundreds of millions of messages a day.
+The SoupBinTCP 4.0 session layer that carries these messages comes from
+[soupbincpp](https://github.com/jmjatlanta/soupbincpp), included as a submodule.
 
+- **No heap allocation.** Messages hold their bytes in a fixed array, OUCH optional tags use a fixed
+  buffer sized for every tag, and text comes back as a `std::string_view` into the message. A test
+  counts allocations to keep it that way.
+- **Follows the specs on the details:** big-endian integers (including ITCH's 6 byte timestamps),
+  signed OUCH tags, and text left-justified and padded with spaces.
+- **Tested on real data:** given NASDAQ's sample file of a full trading day, the test suite reads
+  all 268.7 million messages and checks every message's type and length.
+- **CI** builds with GCC, Clang and Apple Clang, warnings as errors, and runs the tests under
+  AddressSanitizer and UndefinedBehaviorSanitizer.
+
+## Contents
+
+- [Quick start](#quick-start)
+- [Reading ITCH](#reading-itch)
+- [Sending an OUCH order](#sending-an-ouch-order)
+- [Things to know](#things-to-know)
+- [Supported messages](#supported-messages)
+- [Using it in your project](#using-it-in-your-project)
+- [Building and testing](#building-and-testing)
+
+## Quick start
+
+Requirements: a C++17 compiler, CMake 3.25 or newer, and Boost 1.83 or newer (headers only, used by
+soupbincpp). GoogleTest is downloaded automatically.
+
+```sh
+git clone --recurse-submodules https://github.com/jmjatlanta/nasdaq_itch_ouch.git
+cd nasdaq_itch_ouch
+cmake --preset release -DITCH_DOWNLOAD_SAMPLE=OFF
+cmake --build --preset release
+ctest --preset release
+./build/release/itch_feed
 ```
-    itch::system_event msg;
-    msg.set_int(msg.STOCK_LOCATE, 1);
-    msg.set_int(msg.TRACKING_NUMBER, 2);
-    msg.set_int(msg.TIMESTAMP, 6);
-    msg.set_string(msg.EVENT_CODE, "O");
-    int timestamp = msg.get_int(msg.TIMESTAMP); // should equal 6
-```
 
-or if you're the client taking in a feed:
+`-DITCH_DOWNLOAD_SAMPLE=OFF` skips the test that reads NASDAQ's sample day. Leave it out to have the
+build download the file once (about 3.5 GB, 8.25 GB unpacked) to `test/test_resources/`. It's
+kept there, outside the build directory, for later builds.
 
-```
-    char message_type = network.peek_byte();
-    if (message_type == 'S')
+## Reading ITCH
+
+Every ITCH message starts with a one-byte type. Construct the matching message from the bytes, then
+read its fields. This is shortened from [`examples/itch_feed.cpp`](examples/itch_feed.cpp), which
+CI builds and runs:
+
+```cpp
+#include "itch.h"
+
+void handle(const uint8_t* bytes)
+{
+    switch (bytes[0])
     {
-        char* record = network.read_bytes(itch::SYSTEM_EVENT_LEN);
-        itch::system_event msg(record);
-        int timestamp = msg.get_int(msg.TIMESTAMP);
-        // more code goes here
+        case 'A': {
+            itch::add_order msg(bytes);
+            int64_t order_number = msg.get_int(msg.ORDER_REFERENCE_NUMBER);
+            int64_t shares = msg.get_int(msg.SHARES);
+            std::string_view stock = msg.get_string(msg.STOCK); // "AAPL", without the padding
+            double price = msg.get_int(msg.PRICE) / 10000.0;    // 4 implied decimal places
+            bool buy = msg.get_string(msg.BUY_SELL_INDICATOR) == "B";
+            // ...
+            break;
+        }
+        case 'E': {
+            itch::order_executed msg(bytes);
+            // msg.get_int(msg.EXECUTED_SHARES) ...
+            break;
+        }
+        // ...
     }
+}
 ```
 
-## Simple header-only C++ objects for NASDAQ OUCH protocol
-- follows the same format as the ITCH protocol above (see `ouch.h`)
+NASDAQ's daily files put the length of each message in 2 big-endian bytes before it. `itch_feed`
+reads that framing too: give it the path of an ITCH 5.0 file and it counts every message in it.
 
-## SoupBinTCP
-The SoupBinTCP session layer comes from [soupbincpp](https://github.com/jmjatlanta/soupbincpp),
-included as a git submodule in `external/soupbincpp`. Clone with `--recurse-submodules`, or run
-`git submodule update --init` in an existing clone.
+```text
+$ ./build/release/itch_feed
+09:30:00.000000000  system event Q
+09:30:00.000000001  stock AAPL has locate code 13, round lot 100
+09:30:00.000000002  order 1001: buy 300 AAPL at $192.5
+09:30:00.000000003  order 1001: 100 shares executed
+09:30:00.000000004  order 1001: deleted
+```
 
-From CMake, link against the `nasdaq_itch_ouch` target to get the ITCH and OUCH headers along with
-`soupbincpp::soupbincpp`.
+## Sending an OUCH order
 
-### TODO:
-- Test each object for their length
-- Test each object for their prefix
-- Test each field of each object for setting and retrieval
+Set the fields of an order, add any optional tags, and send its bytes: the fixed part followed by
+the appendage of tags. Reading a reply works the other way round. Shortened from
+[`examples/ouch_order.cpp`](examples/ouch_order.cpp):
+
+```cpp
+#include "ouch.h"
+
+ouch::enter_order order;
+order.set_int(order.USER_REF_NUM, 1);
+order.set_string(order.SIDE, "B");
+order.set_int(order.QUANTITY, 100);
+order.set_string(order.SYMBOL, "AAPL");
+order.set_int(order.PRICE, 1925000);                            // $192.50
+order.set_string(order.CI_ORD_ID, "MY-ORDER-1");
+order.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD");  // optional tags
+order.add_tag_value(ouch::tag_record::tag_name::MIN_QTY, 100);
+
+// the bytes to send
+std::vector<char> bytes(order.get_record(), order.get_record() + ouch::ENTER_ORDER_FIXED_LEN);
+size_t tags = order.get_int(order.APPENDAGE_LENGTH);
+bytes.insert(bytes.end(), order.get_tag_values(), order.get_tag_values() + tags);
+
+// reading the exchange's reply from the bytes received
+const char* received = /* the bytes from the exchange */;
+ouch::order_accepted accepted(received);
+accepted.set_tag_values(received + ouch::ORDER_ACCEPTED_FIXED_LEN);
+int64_t exchange_order_number = accepted.get_int(accepted.ORDER_REFERENCE_NUMBER);
+```
+
+In a real application these bytes travel inside SoupBinTCP packets: orders go out as unsequenced
+data and the exchange's replies come back as sequenced data. See
+[soupbincpp](https://github.com/jmjatlanta/soupbincpp) for the session layer.
+
+## Things to know
+
+- **Fields.** Each message type names its fields as constants, such as `itch::add_order::SHARES`.
+  `get_int`/`set_int` read and write integers, and `get_string`/`set_string` read and write text.
+  `get_record()` gives the raw bytes and `get_size()` their length.
+- **Integers** are big-endian on the wire and returned as `int64_t`. ITCH timestamps are 6 bytes:
+  nanoseconds since midnight. Prices are fixed-point; ITCH prices have 4 implied decimal places.
+- **Text** is returned as a `std::string_view` that points into the message, so it is only valid
+  while the message is. Trailing padding is dropped, so a field holding only spaces reads as empty.
+  Writing pads with spaces, and cuts off text too long for the field.
+- **Building from bytes** copies the message's fixed size from the pointer given, so the buffer must
+  hold at least that many bytes.
+- **OUCH tags** may each appear once. `add_tag_value` returns `false`, changing nothing, for a tag
+  already present, an unused tag number, or a message that carries no tags. `set_tag_values`
+  returns `false` for an appendage longer than any valid one. A tag that isn't present reads as 0
+  or empty.
+- **Size.** Every OUCH message object includes an 89 byte buffer for optional tags: room for every
+  tag once.
+
+## Supported messages
+
+<details>
+<summary><b>ITCH 5.0</b>: 23 message types</summary>
+
+| Type | Message | Type | Message |
+|---|---|---|---|
+| `S` | `system_event` | `E` | `order_executed` |
+| `R` | `stock_directory` | `C` | `order_executed_with_price` |
+| `H` | `stock_trading_action` | `X` | `order_cancel` |
+| `Y` | `reg_sho_restriction` | `D` | `order_delete` |
+| `L` | `market_participant_position` | `U` | `order_replace` |
+| `V` | `mwcp_decline_level` | `P` | `trade` |
+| `W` | `mwcp_status` | `Q` | `cross_trade` |
+| `K` | `ipo_quoting_period_update` | `B` | `broken_trade` |
+| `J` | `luld_auction_collar` | `I` | `noii` |
+| `h` | `operational_halt` | `N` | `rpii` |
+| `A` | `add_order` | `O` | `direct_listing_with_capital_raise_price_discovery` |
+| `F` | `add_order_with_mpid` | | |
+
+</details>
+
+<details>
+<summary><b>OUCH 5.0</b>: 19 message types and 17 optional tags</summary>
+
+To the exchange:
+
+| Type | Message |
+|---|---|
+| `O` | `enter_order` |
+| `U` | `replace_order` |
+| `X` | `cancel_order` |
+| `M` | `modify_order` |
+| `Q` | `account_query` |
+
+From the exchange:
+
+| Type | Message | Type | Message |
+|---|---|---|---|
+| `S` | `system_event` | `B` | `broken_trade` |
+| `A` | `order_accepted` | `J` | `rejected_order` |
+| `U` | `order_replaced` | `P` | `cancel_pending` |
+| `C` | `order_canceled` | `I` | `cancel_reject` |
+| `D` | `aiq_canceled` | `T` | `order_priority_update` |
+| `E` | `order_executed` | `M` | `order_modified` |
+| `R` | `order_restated` | `Q` | `account_query_response` |
+
+Optional tags (`ouch::tag_record::tag_name`): `SECONDARY_ORD_REF_NUM`, `FIRM`, `MIN_QTY`,
+`CUSTOMER_TYPE`, `MAX_FLOOR`, `PRICE_TYPE`, `PEG_OFFSET`, `DISCRETION_PRICE`,
+`DISCRETION_PRICE_TYPE`, `DISCRETION_PEG_OFFSET`, `POST_ONLY`, `RANDOM_RESERVES`, `ROUTE`,
+`EXPIRE_TIME`, `TRADE_NOW`, `HANDLE_INST` and `BBO_WEIGHT_INDICATOR`.
+
+</details>
+
+Specifications: [ITCH 5.0](https://www.nasdaqtrader.com/content/technicalsupport/specifications/dataproducts/NQTVITCHspecification.pdf),
+[OUCH 5.0](https://www.nasdaqtrader.com/content/technicalsupport/specifications/TradingProducts/Ouch5.0.pdf).
+NASDAQ publishes [sample ITCH files](https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/) of full trading days.
+
+## Using it in your project
+
+The messages are header-only. `itch.h`, `ouch.h` and `byte_order.h` in `include/` need nothing but
+the standard library, so you can copy them into your project. To use the SoupBinTCP library too,
+add this repository with CMake and link its target:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(nasdaq_itch_ouch
+    GIT_REPOSITORY https://github.com/jmjatlanta/nasdaq_itch_ouch.git
+    GIT_TAG main)
+FetchContent_MakeAvailable(nasdaq_itch_ouch)
+
+target_link_libraries(my_app PRIVATE nasdaq_itch_ouch::nasdaq_itch_ouch)
+```
+
+`nasdaq_itch_ouch::nasdaq_itch_ouch` brings the ITCH and OUCH headers and `soupbincpp::soupbincpp`.
+Tests and examples are not built when the project is included this way, and its warning flags are
+not passed on to your code.
+
+## Building and testing
+
+The project uses CMake presets:
+
+```sh
+cmake --preset debug          # or release, asan
+cmake --build --preset debug
+ctest --preset debug
+```
+
+| Preset | What it builds |
+|---|---|
+| `debug` / `release` | The normal builds |
+| `asan` | Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
+
+| Option | Default | Meaning |
+|---|---|---|
+| `NASDAQ_BUILD_TESTS` | ON when top level | Build the GoogleTest suite |
+| `NASDAQ_BUILD_EXAMPLES` | ON when top level | Build the examples, and run them as tests |
+| `NASDAQ_WARNINGS_AS_ERRORS` | OFF | Turn `-Wall -Wextra -Wpedantic` warnings into errors (CI turns it on) |
+| `NASDAQ_SANITIZER` | empty | Sanitizers to build with, e.g. `address,undefined` |
+| `ITCH_DOWNLOAD_SAMPLE` | ON | Download NASDAQ's sample day for `itch.parseFile` if it is missing |
+| `ITCH_SAMPLE_FILE` | `test/test_resources/12302019.NASDAQ_ITCH50` | Where the sample file is, or is downloaded to |
+
+The tests check reading and writing every kind of field, the byte layout of messages, OUCH tags
+(including copying messages, refused tags and oversized appendages), and that no operation
+allocates memory. `itch.parseFile` reads the whole sample day. Without the sample file it is
+skipped, not failed.
+
+## License
+
+[MIT](LICENSE)

@@ -13,15 +13,38 @@ namespace {
 std::atomic<size_t> allocations{0};
 }
 
-void* operator new(size_t sz)
+// Every form of new that allocates with malloc, and every form of delete that frees with free, is replaced
+// together, so that memory is never allocated one way and freed the other (sanitizers report that as an error).
+// The aligned forms are left alone: their default new and delete still pair with each other.
+namespace {
+void* counted_alloc(size_t sz) noexcept
 {
     ++allocations;
-    if (void* p = std::malloc(sz == 0 ? 1 : sz))
+    return std::malloc(sz == 0 ? 1 : sz);
+}
+}
+
+void* operator new(size_t sz)
+{
+    if (void* p = counted_alloc(sz))
         return p;
     throw std::bad_alloc();
 }
+void* operator new[](size_t sz)
+{
+    if (void* p = counted_alloc(sz))
+        return p;
+    throw std::bad_alloc();
+}
+void* operator new(size_t sz, const std::nothrow_t&) noexcept { return counted_alloc(sz); }
+void* operator new[](size_t sz, const std::nothrow_t&) noexcept { return counted_alloc(sz); }
+
 void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
+void operator delete[](void* p, size_t) noexcept { std::free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { std::free(p); }
 
 TEST(noAlloc, itch)
 {

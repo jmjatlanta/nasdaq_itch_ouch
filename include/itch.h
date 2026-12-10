@@ -271,7 +271,7 @@ struct market_participant_position : public message<MARKET_PARTICIPANT_POSITION_
 const static int8_t MWCP_DECLINE_LEVEL_LEN = 35;
 struct mwcp_decline_level : public message<MWCP_DECLINE_LEVEL_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record LEVEL_1{11, 8, message_record::field_type::PRICE8};
@@ -285,7 +285,7 @@ struct mwcp_decline_level : public message<MWCP_DECLINE_LEVEL_LEN> {
 const static int8_t MWCP_STATUS_LEN = 12;
 struct mwcp_status : public message<MWCP_STATUS_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record BREACHED_LEVEL{11, 1, message_record::field_type::ALPHA};
@@ -297,7 +297,7 @@ struct mwcp_status : public message<MWCP_STATUS_LEN> {
 const static int8_t IPO_QUOTING_PERIOD_UPDATE_LEN = 28;
 struct ipo_quoting_period_update : public message<IPO_QUOTING_PERIOD_UPDATE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record STOCK{11, 8, message_record::field_type::ALPHA};
@@ -312,7 +312,7 @@ struct ipo_quoting_period_update : public message<IPO_QUOTING_PERIOD_UPDATE_LEN>
 const static int8_t LULD_AUCTION_COLLAR_LEN = 35;
 struct luld_auction_collar : public message<LULD_AUCTION_COLLAR_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record STOCK{11, 8, message_record::field_type::ALPHA};
@@ -328,7 +328,7 @@ struct luld_auction_collar : public message<LULD_AUCTION_COLLAR_LEN> {
 const static int8_t OPERATIONAL_HALT_LEN = 21;
 struct operational_halt : public message<OPERATIONAL_HALT_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record STOCK{11, 8, message_record::field_type::ALPHA};
@@ -342,7 +342,7 @@ struct operational_halt : public message<OPERATIONAL_HALT_LEN> {
 const static int8_t ADD_ORDER_LEN = 36;
 struct add_order : public message<ADD_ORDER_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -361,7 +361,7 @@ struct add_order : public message<ADD_ORDER_LEN> {
 const static int8_t ADD_ORDER_WITH_MPID_LEN = 40;
 struct add_order_with_mpid : public message<ADD_ORDER_WITH_MPID_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     /***
@@ -386,7 +386,7 @@ struct add_order_with_mpid : public message<ADD_ORDER_WITH_MPID_LEN> {
 const static int8_t ORDER_EXECUTED_LEN = 31;
 struct order_executed : public message<ORDER_EXECUTED_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -400,7 +400,7 @@ struct order_executed : public message<ORDER_EXECUTED_LEN> {
 const static int8_t ORDER_EXECUTED_WITH_PRICE_LEN = 36;
 struct order_executed_with_price : public message<ORDER_EXECUTED_WITH_PRICE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -416,7 +416,7 @@ struct order_executed_with_price : public message<ORDER_EXECUTED_WITH_PRICE_LEN>
 const static int8_t ORDER_CANCEL_LEN = 23;
 struct order_cancel : public message<ORDER_CANCEL_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -429,7 +429,7 @@ struct order_cancel : public message<ORDER_CANCEL_LEN> {
 const static int8_t ORDER_DELETE_LEN = 19;
 struct order_delete : public message<ORDER_DELETE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -441,7 +441,7 @@ struct order_delete : public message<ORDER_DELETE_LEN> {
 const static int8_t ORDER_REPLACE_LEN = 35;
 struct order_replace : public message<ORDER_REPLACE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORIGINAL_ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -456,7 +456,7 @@ struct order_replace : public message<ORDER_REPLACE_LEN> {
 const static int8_t TRADE_LEN = 44;
 struct trade : public message<TRADE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record ORDER_REFERENCE_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -473,10 +473,10 @@ struct trade : public message<TRADE_LEN> {
 const static int8_t CROSS_TRADE_LEN = 40;
 struct cross_trade : public message<CROSS_TRADE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
-    static constexpr message_record SHARES{11, 4, message_record::field_type::INTEGER};
+    static constexpr message_record SHARES{11, 8, message_record::field_type::INTEGER};
     static constexpr message_record STOCK{19, 8, message_record::field_type::ALPHA};
     static constexpr message_record CROSS_PRICE{27, 4, message_record::field_type::PRICE4};
     static constexpr message_record MATCH_NUMBER{31, 8, message_record::field_type::INTEGER};
@@ -489,7 +489,7 @@ struct cross_trade : public message<CROSS_TRADE_LEN> {
 const static int8_t BROKEN_TRADE_LEN = 19;
 struct broken_trade : public message<BROKEN_TRADE_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record MATCH_NUMBER{11, 8, message_record::field_type::INTEGER};
@@ -501,7 +501,7 @@ struct broken_trade : public message<BROKEN_TRADE_LEN> {
 const static int8_t NOII_LEN = 50;
 struct noii : public message<NOII_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record PAIRED_SHARES{11, 8, message_record::field_type::INTEGER};
@@ -521,7 +521,7 @@ struct noii : public message<NOII_LEN> {
 const static int8_t RPII_LEN = 20;
 struct rpii : public message<RPII_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record STOCK{11, 8, message_record::field_type::ALPHA};
@@ -535,7 +535,7 @@ const static int8_t DIRECT_LISTING_WITH_CAPITAL_RAISE_PRICE_DISCOVERY_LEN = 48;
 struct direct_listing_with_capital_raise_price_discovery : 
         public message<DIRECT_LISTING_WITH_CAPITAL_RAISE_PRICE_DISCOVERY_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA}; 
-    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::ALPHA}; 
+    static constexpr message_record STOCK_LOCATE{1, 2, message_record::field_type::INTEGER}; 
     static constexpr message_record TRACKING_NUMBER{3, 2, message_record::field_type::INTEGER};
     static constexpr message_record TIMESTAMP{5, 6, message_record::field_type::INTEGER};
     static constexpr message_record STOCK{11, 8, message_record::field_type::ALPHA};

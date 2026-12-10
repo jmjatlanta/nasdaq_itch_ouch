@@ -180,3 +180,24 @@ TEST(ouch, textTagsArePaddedWithSpaces)
     EXPECT_EQ(std::string_view(msg.get_record() + msg.SYMBOL.offset, 8), "AAPL    ");
     EXPECT_EQ(msg.get_string(msg.SYMBOL), "AAPL");
 }
+
+TEST(ouch, orderAcceptedLayout)
+{
+    // CI_ORD_ID and APPENDAGE_LENGTH used to overlap the symbol and price
+    ouch::order_accepted msg;
+    msg.set_string(msg.SYMBOL, "AAPL");
+    msg.set_int(msg.PRICE, 1234500);
+    msg.set_int(msg.ORDER_REFERENCE_NUMBER, 42);
+    msg.set_string(msg.ORDER_STATE, "L");
+    msg.set_string(msg.CI_ORD_ID, "CLIENT-ORDER-1");
+    EXPECT_TRUE(msg.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD"));
+
+    EXPECT_EQ(msg.get_string(msg.SYMBOL), "AAPL");
+    EXPECT_EQ(msg.get_int(msg.PRICE), 1234500);
+    EXPECT_EQ(msg.get_int(msg.ORDER_REFERENCE_NUMBER), 42);
+    EXPECT_EQ(msg.get_string(msg.ORDER_STATE), "L");
+    EXPECT_EQ(msg.get_string(msg.CI_ORD_ID), "CLIENT-ORDER-1");
+    EXPECT_EQ(msg.get_int(msg.APPENDAGE_LENGTH), 6);
+    // the appendage length is the last field of the fixed part
+    EXPECT_EQ(msg.APPENDAGE_LENGTH.offset + msg.APPENDAGE_LENGTH.length, ouch::ORDER_ACCEPTED_FIXED_LEN);
+}

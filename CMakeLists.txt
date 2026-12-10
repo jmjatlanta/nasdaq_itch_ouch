@@ -6,6 +6,7 @@ project(nasdaq_itch_ouch
     LANGUAGES CXX)
 
 option(NASDAQ_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
+option(NASDAQ_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(NASDAQ_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # e.g. -DNASDAQ_SANITIZER=address,undefined
 set(NASDAQ_SANITIZER "" CACHE STRING "Comma separated list of sanitizers to build with")
@@ -40,4 +41,16 @@ target_link_libraries(nasdaq_itch_ouch INTERFACE soupbincpp::soupbincpp)
 if(NASDAQ_BUILD_TESTS)
     enable_testing()
     add_subdirectory(test)
+endif()
+
+if(NASDAQ_BUILD_EXAMPLES)
+    foreach(example itch_feed ouch_order)
+        add_executable(${example} examples/${example}.cpp)
+        target_link_libraries(${example} PRIVATE nasdaq_itch_ouch::nasdaq_itch_ouch nasdaq_warnings)
+        # run each example as a test, so that the README's code keeps working
+        if(NASDAQ_BUILD_TESTS)
+            add_test(NAME example.${example} COMMAND ${example})
+            set_tests_properties(example.${example} PROPERTIES TIMEOUT 10)
+        endif()
+    endforeach()
 endif()

@@ -157,6 +157,18 @@ TEST(itch, stringFields)
     EXPECT_EQ(msg.get_raw_byte(msg.STOCK.offset), ' ');
 }
 
+TEST(itch, crossTradeShares)
+{
+    // shares in a cross trade are 8 bytes; they used to be read as 4, leaving a gap before the stock
+    itch::cross_trade msg;
+    const int64_t shares = 5000000000; // more than fits in 4 bytes
+    msg.set_int(msg.SHARES, shares);
+    msg.set_string(msg.STOCK, "SPY");
+    EXPECT_EQ(msg.get_int(msg.SHARES), shares);
+    EXPECT_EQ(msg.get_string(msg.STOCK), "SPY");
+    EXPECT_EQ(msg.SHARES.offset + msg.SHARES.length, msg.STOCK.offset);
+}
+
 TEST(itch, parseFile)
 {
     std::string fileName = ITCH_SAMPLE_FILE;
