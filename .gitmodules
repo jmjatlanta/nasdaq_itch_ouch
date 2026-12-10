@@ -1,0 +1,3 @@
+[submodule "external/soupbincpp"]
+	path = external/soupbincpp
+	url = https://github.com/jmjatlanta/soupbincpp.git

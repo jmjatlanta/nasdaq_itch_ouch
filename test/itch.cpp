@@ -77,8 +77,9 @@ TEST(itch, largeNumbers)
 
 TEST(itch, parseFile)
 {
-    std::string fileName = "/Users/jmjatlanta/Downloads/12302019.NASDAQ_ITCH50";
-    EXPECT_TRUE(std::filesystem::exists(fileName));
+    std::string fileName = ITCH_SAMPLE_FILE;
+    if (!std::filesystem::exists(fileName))
+        GTEST_SKIP() << "ITCH sample file not found: " << fileName;
     std::ifstream in(fileName.c_str(), std::ios::binary | std::ios_base::in);
     if ( (in.rdstate() & std::ifstream::failbit) != 0)
     {
