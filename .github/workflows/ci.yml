@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.os }} / ${{ matrix.compiler.cxx }} / ${{ matrix.preset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        compiler:
+          - { cc: gcc, cxx: g++ }
+          - { cc: clang, cxx: clang++ }
+        preset: [debug, release, asan]
+        include:
+          - { os: macos-15, compiler: { cc: clang, cxx: clang++ }, preset: release }
+          - { os: macos-15, compiler: { cc: clang, cxx: clang++ }, preset: asan }
+    env:
+      CC: ${{ matrix.compiler.cc }}
+      CXX: ${{ matrix.compiler.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libboost-dev ninja-build
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install boost ninja
+
+      # The 8 GB NASDAQ sample file is too slow to download on every run, so itch.parseFile is skipped here
+      - name: Configure
+        run: >
+          cmake --preset ${{ matrix.preset }} -G Ninja
+          -DNASDAQ_WARNINGS_AS_ERRORS=ON
+          -DITCH_DOWNLOAD_SAMPLE=OFF
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}

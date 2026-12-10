@@ -29,12 +29,12 @@ struct message {
         record[0] = message_type;
         memset( &record[1], 0, SIZE-1 );
     }
-    message(const uint8_t* in)
+    message(const uint8_t* in) : message_type(static_cast<char>(in[0]))
     {
         memcpy(record, in, SIZE);
     }
     constexpr int get_size() const { return SIZE; }
-    const uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
+    uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
     void set_raw_byte(uint8_t pos, uint8_t in) { record[pos] = in; }
     int64_t get_int(const message_record& mr) const {
         return static_cast<int64_t>(nasdaq::read_big_endian(&record[mr.offset], mr.length));

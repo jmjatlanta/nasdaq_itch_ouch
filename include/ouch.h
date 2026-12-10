@@ -133,7 +133,7 @@ struct message {
         memcpy(tag_values, in, sz);
         return true;
     }
-    const uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
+    uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
     void set_raw_byte(uint8_t pos, uint8_t in) { record[pos] = in; }
     int64_t get_int(const message_record& mr) const {
         if (mr.type == message_record::field_type::SIGNED)

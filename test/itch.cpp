@@ -22,6 +22,7 @@ TEST(itch, test1)
 {
     const uint8_t arr[] = { 'S', 0x01, 0x00, 0x02, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 'O'};
     itch::system_event msg(arr);
+    EXPECT_EQ(msg.message_type, 'S');
     const uint8_t* record = msg.get_record();
     for(int i = 0; i < 12; ++i)
         EXPECT_EQ(arr[i], record[i]);
@@ -73,8 +74,6 @@ TEST(itch, largeNumbers)
     itch::add_order msg;
     int32_t price1 = 1000;
     msg.set_int(itch::add_order::PRICE, price1);
-    int sz = msg.get_size();
-    const uint8_t* record = msg.get_record();
     int32_t price2 = msg.get_int(itch::add_order::PRICE);
     EXPECT_EQ(price1, price2);
 }
@@ -199,7 +198,7 @@ TEST(itch, parseFile)
     };
     std::map<char, int> record_sizes; // stores the record size for each type
     size_t max_size = 0;
-    for(int i = 0; i < types.size(); ++i)
+    for(size_t i = 0; i < types.size(); ++i)
     {
         size_t curr_size = sizes[i];
         record_sizes[types[i]] = curr_size;

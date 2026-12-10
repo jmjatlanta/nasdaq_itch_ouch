@@ -1,31 +1,29 @@
-cmake_minimum_required(VERSION 3.25 )
-cmake_policy(VERSION 3.25)
-set(CMAKE_CXX_STANDARD 17)
-
-project ( nasdaq_tests )
-
 include(FetchContent)
 FetchContent_Declare(
     googletest
-    URL https://github.com/google/googletest/archive/03597a01ee50ed33e9dfd640b249b4be3799d395.zip
+    URL https://github.com/google/googletest/releases/download/v1.15.2/googletest-1.15.2.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
 )
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-add_executable( nasdaq_tests
+add_executable(nasdaq_tests
     itch.cpp
     ouch.cpp
     no_alloc.cpp
 )
 
 target_link_libraries(nasdaq_tests
-    nasdaq_itch_ouch
-    GTest::gtest
-    GTest::gtest_main
+    PRIVATE
+        nasdaq_itch_ouch::nasdaq_itch_ouch
+        nasdaq_warnings
+        GTest::gtest_main
 )
 
 # NASDAQ ITCH 5.0 sample file for the itch.parseFile test.
 # Kept in test/test_resources, outside the build directory, so a fresh build does not download it again.
-set(TEST_RESOURCES_DIR "${PROJECT_SOURCE_DIR}/test_resources")
+set(TEST_RESOURCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/test_resources")
 file(MAKE_DIRECTORY "${TEST_RESOURCES_DIR}")
 set(ITCH_SAMPLE_FILE "${TEST_RESOURCES_DIR}/12302019.NASDAQ_ITCH50" CACHE FILEPATH
     "Unpacked NASDAQ ITCH 5.0 sample file used by the itch.parseFile test")
@@ -44,7 +42,7 @@ if(ITCH_DOWNLOAD_SAMPLE AND NOT EXISTS "${ITCH_SAMPLE_FILE}")
                 -DURL=${ITCH_SAMPLE_URL}
                 -DDEST=${ITCH_SAMPLE_FILE}
                 -DGZIP=${GZIP_PROGRAM}
-                -P ${PROJECT_SOURCE_DIR}/../cmake/download_itch_sample.cmake
+                -P ${PROJECT_SOURCE_DIR}/cmake/download_itch_sample.cmake
             COMMENT "Fetching NASDAQ ITCH sample file to ${ITCH_SAMPLE_FILE}"
             USES_TERMINAL
         )
@@ -54,3 +52,7 @@ if(ITCH_DOWNLOAD_SAMPLE AND NOT EXISTS "${ITCH_SAMPLE_FILE}")
         message(WARNING "gzip not found: cannot unpack the ITCH sample file, itch.parseFile will be skipped")
     endif()
 endif()
+
+include(GoogleTest)
+# the sample file test reads 8 GB, which takes minutes in a Debug or sanitizer build
+gtest_discover_tests(nasdaq_tests PROPERTIES TIMEOUT 1800)
