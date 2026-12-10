@@ -1,3 +1,4 @@
 .vscode/*
 build/*
 .cache/*
+test/test_resources/*.NASDAQ_ITCH50*
