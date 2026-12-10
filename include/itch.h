@@ -40,6 +40,7 @@ struct message {
         record[0] = message_type;
         memset( &record[1], 0, SIZE-1 );
     }
+    /*
     message(uint8_t* in, bool readOnly = false)
     {
         if (readOnly)
@@ -53,6 +54,7 @@ struct message {
         }
 
     }
+    */
     message(const uint8_t* in)
     {
         allocated = true;
@@ -60,8 +62,10 @@ struct message {
     }
     ~message()
     {
+        /*
         if (allocated)
             free(record);
+        */
     }
     constexpr int get_size() const { return SIZE; }
     const uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
@@ -120,7 +124,7 @@ struct message {
     }
     const uint8_t* get_record() const { return record; }
     protected:
-    uint8_t* record;
+    uint8_t record[SIZE];
     bool allocated = false;
 };
 

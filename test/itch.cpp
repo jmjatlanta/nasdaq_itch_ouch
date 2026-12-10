@@ -111,7 +111,7 @@ TEST(itch, parseFile)
             itch::broken_trade().get_size(), // B
             itch::noii().get_size(), // I
             itch::rpii().get_size(), // N
-            itch::direct_listing_with_capital_raise_price_discovery().get_size()
+            itch::direct_listing_with_capital_raise_price_discovery().get_size() // O
     };
     std::map<char, int> record_sizes; // stores the record size for each type
     size_t max_size = 0;
@@ -130,43 +130,47 @@ TEST(itch, parseFile)
     uint16_t incoming_size = 0;
     while(true)
     {
+        // get first two bytes for size
         in.read((char*)&incoming_size, 2);
-        if ( (in.rdstate() & std::ifstream::eofbit) != 0)
-            break;
-        if ( (in.rdstate() & std::ifstream::failbit) != 0)
+        if (!in.good())
         {
-            std::cerr << "Unable to read record " << record_number << ": reading of record size failed\n";
-            FAIL();
+            if ( (in.rdstate() & std::ifstream::eofbit) != 0)
+                break;
+            if ( (in.rdstate() & std::ifstream::failbit) != 0)
+            {
+                std::cerr << "Unable to read record " << record_number << ": reading of record size failed\n";
+                FAIL();
+            }
         }
         incoming_size = itch::swap_endian_bytes(incoming_size);
-        in.read(&record_type, 1);
-        if ( (in.rdstate() & std::ifstream::eofbit) != 0)
-            break;
-        if ( (in.rdstate() & std::ifstream::failbit) != 0)
+        // read the rest of the record
+        in.read(buf, incoming_size);
+        record_type = buf[0];
+        if (!in.good())
         {
-            std::cerr << "Unable to read record " << record_number << ": reading of record type failed\n";
-            FAIL();
+            if ( (in.rdstate() & std::ifstream::eofbit) != 0)
+                break;
+            if ( (in.rdstate() & std::ifstream::failbit) != 0)
+            {
+                std::cerr << "Unable to read record " << record_number << ": reading of record type failed\n";
+                FAIL();
+            }
         }
+        // check to make sure this is a valid record type
         if (record_sizes.find(record_type) == record_sizes.end())
         {
             std::cerr << "Unable to read record " << record_number << ": Invalid record type " << record_type << std::endl;
             FAIL();
         }
+        // check to make sure the reported size and the size we expect match
         if (record_sizes[record_type] != incoming_size)
         {
             std::cerr << "Size mismatch on record " << record_number << ": They say " << incoming_size << " and we say " 
                     << record_sizes[record_type] << " for record type " << record_type << "\n";
             FAIL();
         }
+        // update counter
         counts[record_type]++;
-        in.read(buf, incoming_size - 1);
-        if ( (in.rdstate() & std::ifstream::eofbit) != 0)
-            break;
-        if ( (in.rdstate() & std::ifstream::failbit) != 0)
-        {
-            std::cerr << "Unable to read record " << record_number << ": reading of record failed\n";
-            FAIL();
-        }
         record_number++;
     }
     for(auto& i : counts)
