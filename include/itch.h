@@ -1,9 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
-#include <climits>
 #include <string>
-#include <memory>
 
 namespace itch
 {
@@ -40,32 +38,9 @@ struct message {
         record[0] = message_type;
         memset( &record[1], 0, SIZE-1 );
     }
-    /*
-    message(uint8_t* in, bool readOnly = false)
-    {
-        if (readOnly)
-        {
-            record = in;
-        }
-        else
-        {
-            record = (uint8_t*)malloc(SIZE);
-            memcpy(record, in, SIZE);
-        }
-
-    }
-    */
     message(const uint8_t* in)
     {
-        allocated = true;
         memcpy(record, in, SIZE);
-    }
-    ~message()
-    {
-        /*
-        if (allocated)
-            free(record);
-        */
     }
     constexpr int get_size() const { return SIZE; }
     const uint8_t get_raw_byte(uint8_t pos) const { return record[pos]; }
@@ -125,7 +100,6 @@ struct message {
     const uint8_t* get_record() const { return record; }
     protected:
     uint8_t record[SIZE];
-    bool allocated = false;
 };
 
 const static int8_t SYSTEM_EVENT_LEN = 12;
