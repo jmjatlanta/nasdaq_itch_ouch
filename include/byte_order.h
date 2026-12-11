@@ -72,6 +72,46 @@ inline void write_big_endian(void* dst, size_t len, uint64_t value) noexcept {
 }
 
 /***
+ * The high bit of each byte of x that is not zero, exactly: unlike the classic "has a zero byte" trick,
+ * no carry or borrow passes from one byte to the next.
+ */
+constexpr uint64_t nonzero_bytes(uint64_t x) noexcept {
+    constexpr uint64_t low7 = 0x7F7F7F7F7F7F7F7Full;
+    return (((x & low7) + low7) | x) & ~low7;
+}
+
+/***
+ * The length of a text field of at most 8 bytes, without its padding, found without branching on its
+ * bytes: they are loaded as one integer and each byte is tested at once. Most ITCH and OUCH text fields
+ * (stock symbols, MPIDs, firms, single characters) fit. Gives the same answer as the loop in read_text.
+ */
+inline size_t text_length_short(const char* p, size_t len) noexcept {
+    uint64_t bytes = 0;
+    memcpy(&bytes, p, len);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    bytes = swap_endian_bytes(bytes); // so that p[i] is in bits 8i to 8i+7, as on little-endian machines
+#endif
+    uint64_t not_nul = nonzero_bytes(bytes);
+    uint64_t not_space = nonzero_bytes(bytes ^ 0x2020202020202020ull);
+    uint64_t nuls = ~not_nul & 0x8080808080808080ull;
+    uint64_t before_first_nul = nuls != 0 ? (nuls & (0 - nuls)) - 1 : ~uint64_t{0};
+    uint64_t in_field = len >= 8 ? ~uint64_t{0} : (uint64_t{1} << (8 * len)) - 1;
+    // the bytes that are text: neither padding nor past the end
+    uint64_t text = not_nul & not_space & before_first_nul & in_field;
+    if (text == 0)
+        return 0;
+    // the text ends after its highest such byte
+#if defined(__GNUC__) || defined(__clang__)
+    return 8 - static_cast<size_t>(__builtin_clzll(text)) / 8;
+#else
+    size_t highest_bit = 63;
+    while ((text >> highest_bit) == 0)
+        --highest_bit;
+    return highest_bit / 8 + 1;
+#endif
+}
+
+/***
  * View a text field in place, without its padding.
  * NASDAQ left-justifies text and pads it on the right with spaces, so trailing spaces are dropped:
  * a field of only spaces reads as empty. Reading also stops at a NUL, for data padded with NULs.
@@ -79,8 +119,11 @@ inline void write_big_endian(void* dst, size_t len, uint64_t value) noexcept {
  */
 inline std::string_view read_text(const void* src, size_t len) noexcept {
     const char* p = static_cast<const char*>(src);
-    const void* nul = memchr(p, 0, len);
-    size_t n = nul != nullptr ? static_cast<size_t>(static_cast<const char*>(nul) - p) : len;
+    if (len <= 8)
+        return std::string_view(p, text_length_short(p, len));
+    size_t n = 0;
+    while (n < len && p[n] != 0)
+        ++n;
     while (n > 0 && p[n - 1] == ' ')
         --n;
     return std::string_view(p, n);

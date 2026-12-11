@@ -5,11 +5,10 @@
 //   itch_feed <file>     counts every message in a NASDAQ ITCH 5.0 file, such as
 //                        test/test_resources/12302019.NASDAQ_ITCH50
 #include "itch.h"
+#include "itch_file_reader.h"
 #include <chrono>
 #include <cstdio>
-#include <fstream>
 #include <iostream>
-#include <map>
 #include <vector>
 
 namespace {
@@ -130,28 +129,30 @@ int decode_demo_feed()
 // count the messages of each type in a NASDAQ ITCH 5.0 file
 int count_file(const char* path)
 {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
+    // reads the file in large blocks and hands out each message in place
+    itch::file_reader reader(path);
+    if (!reader.is_open())
     {
         std::cerr << "Unable to open " << path << '\n';
         return 1;
     }
-    std::map<char, uint64_t> counts;
+    uint64_t counts[256] = {};
     uint64_t total = 0;
-    uint8_t length_bytes[2];
-    std::vector<uint8_t> buffer(UINT16_MAX);
+    size_t length = 0;
     auto start = std::chrono::steady_clock::now();
-    while (in.read(reinterpret_cast<char*>(length_bytes), 2))
+    while (const uint8_t* bytes = reader.next(&length))
     {
-        size_t length = nasdaq::read_big_endian(length_bytes, 2);
-        if (length == 0 || !in.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(length)))
-            break;
-        ++counts[static_cast<char>(buffer[0])];
+        if (length == 0)
+            continue;
+        ++counts[bytes[0]];
         ++total;
     }
     std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-    for (const auto& [type, count] : counts)
-        std::cout << type << ' ' << count << '\n';
+    if (!reader.finished_cleanly())
+        std::cerr << "The file ends partway through a message, or could not be read\n";
+    for (int type = 0; type < 256; ++type)
+        if (counts[type] > 0)
+            std::cout << static_cast<char>(type) << ' ' << counts[type] << '\n';
     std::cout << total << " messages in " << elapsed.count() << " s\n";
     return 0;
 }

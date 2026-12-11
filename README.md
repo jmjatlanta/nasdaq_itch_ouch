@@ -19,6 +19,8 @@ The SoupBinTCP 4.0 session layer that carries these messages comes from
   counts allocations to keep it that way.
 - **Follows the specs on the details:** big-endian integers (including ITCH's 6 byte timestamps),
   signed OUCH tags, and text left-justified and padded with spaces.
+- **Fast:** decodes a full trading day, 268.7 million messages in an 8.3 GB file, in about 3 seconds
+  on an Apple M3 Max: 90 million messages a second. See [Performance](#performance).
 - **Tested on real data:** given NASDAQ's sample file of a full trading day, the test suite reads
   all 268.7 million messages and checks every message's type and length.
 - **CI** builds with GCC, Clang and Apple Clang, warnings as errors, and runs the tests under
@@ -30,6 +32,7 @@ The SoupBinTCP 4.0 session layer that carries these messages comes from
 - [Reading ITCH](#reading-itch)
 - [Sending an OUCH order](#sending-an-ouch-order)
 - [Things to know](#things-to-know)
+- [Performance](#performance)
 - [Supported messages](#supported-messages)
 - [Using it in your project](#using-it-in-your-project)
 - [Building and testing](#building-and-testing)
@@ -85,8 +88,19 @@ void handle(const uint8_t* bytes)
 }
 ```
 
-NASDAQ's daily files put the length of each message in 2 big-endian bytes before it. `itch_feed`
-reads that framing too: give it the path of an ITCH 5.0 file and it counts every message in it.
+NASDAQ's daily files put the length of each message in 2 big-endian bytes before it.
+`itch::file_reader`, in `itch_file_reader.h`, reads such a file in large blocks and hands out each
+message in place:
+
+```cpp
+#include "itch_file_reader.h"
+
+itch::file_reader reader("12302019.NASDAQ_ITCH50");
+while (const uint8_t* bytes = reader.next())
+    handle(bytes);
+```
+
+Give `itch_feed` the path of an ITCH 5.0 file and it counts every message in it this way.
 
 ```text
 $ ./build/release/itch_feed
@@ -153,6 +167,26 @@ data and the exchange's replies come back as sequenced data. See
   or empty.
 - **Size.** Every OUCH message object includes a 131 byte buffer for optional tags: room for every
   tag once.
+
+## Performance
+
+`itch_bench` reads NASDAQ's sample day (268,744,780 messages, 8.25 GB) and decodes every message the
+way a market data consumer would. Medians of 5 runs on an Apple M3 Max, with the file in the
+operating system's cache:
+
+| | Whole file | Messages per second | Per message |
+|---|---|---|---|
+| `std::ifstream`, two reads per message | 7.73 s | 34.8 million | 28.7 ns |
+| `itch::file_reader` | 2.98 s | 90.2 million | 11.1 ns |
+| Decoding only, from memory | | 110.6 million | 9.0 ns |
+
+[How it got there](docs/itch-performance.md): profiling, a block reader and branchless text fields
+took the whole file from 8.25 s to 2.98 s. To measure it yourself:
+
+```sh
+cmake --preset release && cmake --build --preset release
+./build/release/itch_bench test/test_resources/12302019.NASDAQ_ITCH50
+```
 
 ## Supported messages
 
@@ -258,6 +292,7 @@ ctest --preset debug
 |---|---|---|
 | `NASDAQ_BUILD_TESTS` | ON when top level | Build the GoogleTest suite |
 | `NASDAQ_BUILD_EXAMPLES` | ON when top level | Build the examples, and run them as tests |
+| `NASDAQ_BUILD_BENCHMARKS` | ON when top level | Build `itch_bench` |
 | `NASDAQ_WARNINGS_AS_ERRORS` | OFF | Turn `-Wall -Wextra -Wpedantic` warnings into errors (CI turns it on) |
 | `NASDAQ_SANITIZER` | empty | Sanitizers to build with, e.g. `address,undefined` |
 | `ITCH_DOWNLOAD_SAMPLE` | ON | Download NASDAQ's sample day for `itch.parseFile` if it is missing |

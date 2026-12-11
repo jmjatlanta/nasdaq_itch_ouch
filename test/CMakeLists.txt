@@ -9,6 +9,7 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(nasdaq_tests
+    file_reader.cpp
     itch.cpp
     layout.cpp
     ouch.cpp

@@ -7,6 +7,7 @@ project(nasdaq_itch_ouch
 
 option(NASDAQ_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(NASDAQ_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
+option(NASDAQ_BUILD_BENCHMARKS "Build the benchmarks" ${PROJECT_IS_TOP_LEVEL})
 option(NASDAQ_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # e.g. -DNASDAQ_SANITIZER=address,undefined
 set(NASDAQ_SANITIZER "" CACHE STRING "Comma separated list of sanitizers to build with")
@@ -53,4 +54,10 @@ if(NASDAQ_BUILD_EXAMPLES)
             set_tests_properties(example.${example} PROPERTIES TIMEOUT 10)
         endif()
     endforeach()
+endif()
+
+if(NASDAQ_BUILD_BENCHMARKS)
+    # run with an ITCH 5.0 file: build/release/itch_bench test/test_resources/12302019.NASDAQ_ITCH50
+    add_executable(itch_bench bench/itch_bench.cpp)
+    target_link_libraries(itch_bench PRIVATE nasdaq_itch_ouch::nasdaq_itch_ouch nasdaq_warnings)
 endif()
