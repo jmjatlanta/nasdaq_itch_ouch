@@ -138,10 +138,63 @@ TEST(ouch, oneByteIntegers)
 {
     // used to return the field's memory address instead of its value
     ouch::order_canceled msg;
-    msg.set_int(msg.REASON, 7);
-    EXPECT_EQ(msg.get_raw_byte(msg.REASON.offset), 7);
-    EXPECT_EQ(msg.get_int(msg.REASON), 7);
+    constexpr ouch::message_record one_byte{17, 1, ouch::message_record::field_type::INTEGER};
+    msg.set_int(one_byte, 7);
+    EXPECT_EQ(msg.get_raw_byte(one_byte.offset), 7);
+    EXPECT_EQ(msg.get_int(one_byte), 7);
     EXPECT_EQ(msg.get_int(msg.QUANTITY), 0);
+}
+
+TEST(ouch, cancelReasonsAreCharacters)
+{
+    ouch::order_canceled canceled;
+    canceled.set_string(canceled.REASON, "U");
+    EXPECT_EQ(canceled.get_string(canceled.REASON), "U");
+
+    ouch::aiq_canceled aiq;
+    aiq.set_string(aiq.REASON, "Q");
+    EXPECT_EQ(aiq.get_string(aiq.REASON), "Q");
+}
+
+TEST(ouch, orderModifiedLayout)
+{
+    // used to be 30 bytes, with an order reference number the spec does not have
+    EXPECT_EQ(ouch::ORDER_MODIFIED_FIXED_LEN, 18);
+    const char wire[ouch::ORDER_MODIFIED_FIXED_LEN] = {
+        'M',
+        0, 0, 0, 0, 0, 0, 0, 9,  // timestamp
+        0, 0, 0, 5,              // user ref num
+        'S',                     // side
+        0, 0, 0x01, 0x2C,        // quantity 300
+    };
+    ouch::order_modified msg(wire);
+    EXPECT_EQ(msg.get_int(msg.TIMESTAMP), 9);
+    EXPECT_EQ(msg.get_int(msg.USER_REF_NUM), 5);
+    EXPECT_EQ(msg.get_string(msg.SIDE), "S");
+    EXPECT_EQ(msg.get_int(msg.QUANTITY), 300);
+    EXPECT_EQ(msg.QUANTITY.offset + msg.QUANTITY.length, ouch::ORDER_MODIFIED_FIXED_LEN);
+}
+
+TEST(ouch, accountQueryLayout)
+{
+    // the request is only its type byte
+    EXPECT_EQ(ouch::ACCOUNT_QUERY_FIXED_LEN, 1);
+    ouch::account_query msg;
+    EXPECT_EQ(msg.get_record()[0], 'Q');
+}
+
+TEST(ouch, aiqCanceledLayout)
+{
+    // AIQ_STRATEGY at offset 31 was missing
+    EXPECT_EQ(ouch::AIQ_CANCELED_FIXED_LEN, 32);
+    ouch::aiq_canceled msg;
+    msg.set_int(msg.EXECUTION_PRICE, 1234500);
+    msg.set_string(msg.LIQUIDITY_FLAG, "A");
+    msg.set_string(msg.AIQ_STRATEGY, "D");
+    EXPECT_EQ(msg.get_int(msg.EXECUTION_PRICE), 1234500);
+    EXPECT_EQ(msg.get_string(msg.LIQUIDITY_FLAG), "A");
+    EXPECT_EQ(msg.get_string(msg.AIQ_STRATEGY), "D");
+    EXPECT_EQ(msg.AIQ_STRATEGY.offset + msg.AIQ_STRATEGY.length, ouch::AIQ_CANCELED_FIXED_LEN);
 }
 
 TEST(ouch, signedTags)

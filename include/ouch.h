@@ -325,7 +325,7 @@ struct modify_order : public message<MODIFY_ORDER_FIXED_LEN> {
     modify_order(const char* in) : message(in, nullptr) {}
 };
 
-const static uint8_t ACCOUNT_QUERY_FIXED_LEN = 10;
+const static uint8_t ACCOUNT_QUERY_FIXED_LEN = 1;
 struct account_query : public message<ACCOUNT_QUERY_FIXED_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA};
 
@@ -400,22 +400,23 @@ struct order_canceled : public message<ORDER_CANCELED_FIXED_LEN> {
     static constexpr message_record TIMESTAMP{1, 8, message_record::field_type::INTEGER};
     static constexpr message_record USER_REF_NUM{9, 4, message_record::field_type::USER_REF_NUM};
     static constexpr message_record QUANTITY{13, 4, message_record::field_type::INTEGER};
-    static constexpr message_record REASON{17, 1, message_record::field_type::INTEGER};
+    static constexpr message_record REASON{17, 1, message_record::field_type::ALPHA};
 
     order_canceled() : message('C', nullptr) { }
     order_canceled(const char* in) : message(in, nullptr) {}
 };
 
-const static uint8_t AIQ_CANCELED_FIXED_LEN = 31;
+const static uint8_t AIQ_CANCELED_FIXED_LEN = 32;
 struct aiq_canceled : public message<AIQ_CANCELED_FIXED_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA};
     static constexpr message_record TIMESTAMP{1, 8, message_record::field_type::INTEGER};
     static constexpr message_record USER_REF_NUM{9, 4, message_record::field_type::USER_REF_NUM};
     static constexpr message_record DECREMENT_SHARES{13, 4, message_record::field_type::INTEGER};
-    static constexpr message_record REASON{17, 1, message_record::field_type::INTEGER};
+    static constexpr message_record REASON{17, 1, message_record::field_type::ALPHA};
     static constexpr message_record QUANTITY_PREVENTED_FROM_TRADING{18, 4, message_record::field_type::INTEGER};
     static constexpr message_record EXECUTION_PRICE{22, 8, message_record::field_type::PRICE8};
     static constexpr message_record LIQUIDITY_FLAG{30, 1, message_record::field_type::ALPHA};
+    static constexpr message_record AIQ_STRATEGY{31, 1, message_record::field_type::ALPHA};
 
     aiq_canceled() : message('D', nullptr) { }
     aiq_canceled(const char* in) : message(in, nullptr) {}
@@ -494,14 +495,13 @@ struct order_priority_update : public message<ORDER_PRIORITY_UPDATE_FIXED_LEN> {
     order_priority_update(const char* in) : message(in, nullptr) {}
 };
 
-const static uint8_t ORDER_MODIFIED_FIXED_LEN = 30;
+const static uint8_t ORDER_MODIFIED_FIXED_LEN = 18;
 struct order_modified : public message<ORDER_MODIFIED_FIXED_LEN> {
     static constexpr message_record MESSAGE_TYPE{0, 1, message_record::field_type::ALPHA};
     static constexpr message_record TIMESTAMP{1, 8, message_record::field_type::INTEGER};
     static constexpr message_record USER_REF_NUM{9, 4, message_record::field_type::USER_REF_NUM};
     static constexpr message_record SIDE{13, 1, message_record::field_type::ALPHA};
     static constexpr message_record QUANTITY{14, 4, message_record::field_type::INTEGER};
-    static constexpr message_record ORDER_REFERENCE_NUMBER{22, 8, message_record::field_type::INTEGER};
 
     order_modified() : message('M', nullptr) { }
     order_modified(const char* in) : message(in, nullptr) {}
