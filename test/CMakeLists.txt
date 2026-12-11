@@ -10,6 +10,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(nasdaq_tests
     itch.cpp
+    layout.cpp
     ouch.cpp
     no_alloc.cpp
 )

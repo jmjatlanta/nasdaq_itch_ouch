@@ -117,14 +117,13 @@ order.add_tag_value(ouch::tag_record::tag_name::FIRM, "ABCD");  // optional tags
 order.add_tag_value(ouch::tag_record::tag_name::MIN_QTY, 100);
 
 // the bytes to send
-std::vector<char> bytes(order.get_record(), order.get_record() + ouch::ENTER_ORDER_FIXED_LEN);
-size_t tags = order.get_int(order.APPENDAGE_LENGTH);
-bytes.insert(bytes.end(), order.get_tag_values(), order.get_tag_values() + tags);
+char bytes[ouch::ENTER_ORDER_FIXED_LEN + ouch::MAX_APPENDAGE_LEN];
+size_t length = order.write_to(bytes, sizeof(bytes));
 
-// reading the exchange's reply from the bytes received
+// reading the exchange's reply from the bytes received, tags included
 const char* received = /* the bytes from the exchange */;
-ouch::order_accepted accepted(received);
-accepted.set_tag_values(received + ouch::ORDER_ACCEPTED_FIXED_LEN);
+size_t received_length = /* how many there are */;
+ouch::order_accepted accepted(received, received_length);
 int64_t exchange_order_number = accepted.get_int(accepted.ORDER_REFERENCE_NUMBER);
 ```
 
@@ -142,13 +141,17 @@ data and the exchange's replies come back as sequenced data. See
 - **Text** is returned as a `std::string_view` that points into the message, so it is only valid
   while the message is. Trailing padding is dropped, so a field holding only spaces reads as empty.
   Writing pads with spaces, and cuts off text too long for the field.
-- **Building from bytes** copies the message's fixed size from the pointer given, so the buffer must
-  hold at least that many bytes.
+- **Building from bytes.** ITCH messages copy their fixed size from the pointer given, so the buffer
+  must hold at least that many bytes. OUCH messages take the number of bytes received as well, and
+  read the tags that follow the fixed part; check it is at least the message's `MIN_LENGTH` first.
+- **OUCH lengths.** Most OUCH messages that carry tags may leave out their appendage length field
+  when there are none, so they arrive in two sizes: `MIN_LENGTH` without it, or `FIXED_LENGTH` and
+  then the tags. `wire_length()` and `write_to()` leave the field out when there are no tags.
 - **OUCH tags** may each appear once. `add_tag_value` returns `false`, changing nothing, for a tag
   already present, an unused tag number, or a message that carries no tags. `set_tag_values`
   returns `false` for an appendage longer than any valid one. A tag that isn't present reads as 0
   or empty.
-- **Size.** Every OUCH message object includes an 89 byte buffer for optional tags: room for every
+- **Size.** Every OUCH message object includes a 131 byte buffer for optional tags: room for every
   tag once.
 
 ## Supported messages
@@ -174,7 +177,7 @@ data and the exchange's replies come back as sequenced data. See
 </details>
 
 <details>
-<summary><b>OUCH 5.0</b>: 19 message types and 17 optional tags</summary>
+<summary><b>OUCH 5.0</b>: 25 message types and 26 optional tags</summary>
 
 To the exchange:
 
@@ -185,6 +188,9 @@ To the exchange:
 | `X` | `cancel_order` |
 | `M` | `modify_order` |
 | `Q` | `account_query` |
+| `C` | `mass_cancel` |
+| `D` | `disable_order_entry` |
+| `E` | `enable_order_entry` |
 
 From the exchange:
 
@@ -197,11 +203,15 @@ From the exchange:
 | `D` | `aiq_canceled` | `T` | `order_priority_update` |
 | `E` | `order_executed` | `M` | `order_modified` |
 | `R` | `order_restated` | `Q` | `account_query_response` |
+| `X` | `mass_cancel_response` | `G` | `disable_order_entry_response` |
+| | | `K` | `enable_order_entry_response` |
 
 Optional tags (`ouch::tag_record::tag_name`): `SECONDARY_ORD_REF_NUM`, `FIRM`, `MIN_QTY`,
 `CUSTOMER_TYPE`, `MAX_FLOOR`, `PRICE_TYPE`, `PEG_OFFSET`, `DISCRETION_PRICE`,
 `DISCRETION_PRICE_TYPE`, `DISCRETION_PEG_OFFSET`, `POST_ONLY`, `RANDOM_RESERVES`, `ROUTE`,
-`EXPIRE_TIME`, `TRADE_NOW`, `HANDLE_INST` and `BBO_WEIGHT_INDICATOR`.
+`EXPIRE_TIME`, `TRADE_NOW`, `HANDLE_INST`, `BBO_WEIGHT_INDICATOR`, `DISPLAY_QUANTITY`,
+`DISPLAY_PRICE`, `GROUP_ID`, `SHARES_LOCATED`, `LOCATE_BROKER`, `SIDE`, `USER_REF_IDX`,
+`AIQ_STRATEGY` and `AIQ_GROUP_ID`.
 
 </details>
 
